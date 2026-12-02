@@ -1,0 +1,28 @@
+{
+  "name": "tollgate",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "node --run dev:server & node --run dev:web",
+    "dev:server": "tsx watch server/src/main.ts",
+    "dev:web": "vite",
+    "build": "tsc -p server && tsc --noEmit -p web && vite build",
+    "start": "node --disable-warning=ExperimentalWarning server/dist/main.js",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p server"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "5.9",
+    "vitest": "^5.1.2"
+  }
+}
