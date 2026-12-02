@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import { serve } from "@hono/node-server";
+import { Hono } from "hono";
+import { callFeed, createAdmin } from "./admin.js";
+import { Vault } from "./crypto.js";
 import { DEFAULT_PRICES, type Price } from "./prices.js";
 import { createProxy } from "./proxy.js";
 import { Store } from "./store.js";
@@ -17,20 +20,32 @@ function loadPrices(): Record<string, Price> {
 }
 
 const store = new Store(dbPath);
-const app = createProxy({
+const prices = loadPrices();
+const vault = process.env.TOLLGATE_SECRET ? new Vault(process.env.TOLLGATE_SECRET) : undefined;
+const adminToken = process.env.TOLLGATE_ADMIN_TOKEN || undefined;
+
+const app = new Hono();
+app.route("/api", createAdmin({ store, vault, token: adminToken, prices }));
+const proxy = createProxy({
   store,
-  prices: loadPrices(),
+  prices,
+  vault,
+  requireKeys: process.env.TOLLGATE_REQUIRE_KEYS === "true",
+  onCall: (call) => callFeed.emit("call", call),
   upstreams: {
     ...(process.env.TOLLGATE_OPENAI_BASE && { openai: process.env.TOLLGATE_OPENAI_BASE }),
     ...(process.env.TOLLGATE_ANTHROPIC_BASE && { anthropic: process.env.TOLLGATE_ANTHROPIC_BASE }),
   },
   injectStreamUsage: process.env.TOLLGATE_INJECT_STREAM_USAGE !== "false",
 });
+app.route("/", proxy);
 
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`tollgate listening on http://localhost:${info.port}`);
   console.log(`  OpenAI base URL:    http://localhost:${info.port}/openai/v1`);
   console.log(`  Anthropic base URL: http://localhost:${info.port}/anthropic`);
+  if (!vault) console.log("  TOLLGATE_SECRET not set: tollgate keys are off, provider keys pass straight through.");
+  if (!adminToken) console.log("  TOLLGATE_ADMIN_TOKEN not set: the dashboard and /api are open to anyone who can reach this port.");
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
