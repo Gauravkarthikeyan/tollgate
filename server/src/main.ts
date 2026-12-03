@@ -1,5 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { callFeed, createAdmin } from "./admin.js";
 import { Vault } from "./crypto.js";
@@ -39,6 +42,15 @@ const proxy = createProxy({
   injectStreamUsage: process.env.TOLLGATE_INJECT_STREAM_USAGE !== "false",
 });
 app.route("/", proxy);
+
+// The dashboard (web/dist). Registered after the API and the proxy routes, so
+// the single-page-app fallback never answers an /api, /openai or /anthropic call.
+const webDist = join(dirname(fileURLToPath(import.meta.url)), "../../web/dist");
+if (existsSync(webDist)) {
+  const index = readFileSync(join(webDist, "index.html"), "utf8");
+  app.use("/*", serveStatic({ root: webDist }));
+  app.get("*", (c) => c.html(index));
+}
 
 serve({ fetch: app.fetch, port }, (info) => {
   console.log(`tollgate listening on http://localhost:${info.port}`);
