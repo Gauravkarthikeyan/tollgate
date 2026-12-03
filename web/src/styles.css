@@ -1,0 +1,82 @@
+@import "tailwindcss";
+@import "@fontsource-variable/instrument-sans";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+/* Light first: it's a money tool people read in daylight. Dark mode has its own
+   steps (validated against the dark surface), not an inversion. */
+@theme {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-bg: #fbfaf7;
+  --color-surface: #ffffff;
+  --color-raised: #f3f2ee;
+  --color-line: #e6e3dc;
+  --color-line-strong: #d4d0c6;
+  --color-fg: #161814;
+  --color-muted: #5d625a;
+  --color-faint: #878b82;
+  --color-accent: #0e7c57;
+  --color-accent-fg: #ffffff;
+  --color-ok: #0e7c57;
+  --color-warn: #b54708;
+  --color-danger: #b42318;
+  /* The one chart series color (validated: dataviz validate_palette.js). */
+  --color-series: #0e7c57;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0d0f0e;
+    --color-surface: #111412;
+    --color-raised: #181c19;
+    --color-line: #242a26;
+    --color-line-strong: #333a35;
+    --color-fg: #eceee9;
+    --color-muted: #9aa197;
+    --color-faint: #6b7268;
+    --color-accent: #2bab79;
+    --color-accent-fg: #06130d;
+    --color-ok: #2bab79;
+    --color-warn: #fdb022;
+    --color-danger: #f97066;
+    --color-series: #2bab79;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@keyframes arrive {
+  from {
+    background-color: color-mix(in srgb, var(--color-accent) 14%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

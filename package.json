@@ -13,16 +13,31 @@
     "build": "tsc -p server && tsc --noEmit -p web && vite build",
     "start": "node --disable-warning=ExperimentalWarning server/dist/main.js",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p server"
+    "typecheck": "tsc --noEmit -p server && tsc --noEmit -p web",
+    "demo": "tsx scripts/demo.ts"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@fontsource-variable/instrument-sans": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
     "@hono/node-server": "^2.1.11",
-    "hono": "^4.13.23"
+    "clsx": "^2.1.1",
+    "hono": "^4.13.23",
+    "lucide-react": "^1.87.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.7",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "5.9",
+    "vite": "^8.3.8",
     "vitest": "^5.1.2"
   }
 }

@@ -1,0 +1,79 @@
+export type Provider = "openai" | "anthropic";
+export type Period = "day" | "month";
+
+export interface Usage {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite5m: number;
+  cacheWrite1h: number;
+}
+
+export interface Call {
+  id: string;
+  at: number;
+  provider: Provider;
+  endpoint: string;
+  model: string | null;
+  feature: string | null;
+  user: string | null;
+  status: number;
+  latencyMs: number;
+  stream: boolean;
+  usage: Usage;
+  cost: number | null;
+  error: string | null;
+  keyId: string | null;
+  cacheHit: boolean;
+  saved: number;
+}
+
+export interface Breakdown {
+  name: string | null;
+  spend: number;
+  calls: number;
+  saved: number;
+}
+
+export interface Summary {
+  since: number;
+  until: number;
+  totals: {
+    calls: number;
+    spend: number;
+    saved: number;
+    errors: number;
+    cacheHits: number;
+    unpriced: number;
+    tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
+    avgLatencyMs: number;
+  };
+  daily: { day: number; spend: number; calls: number; saved: number }[];
+  byFeature: Breakdown[];
+  byUser: Breakdown[];
+  byModel: Breakdown[];
+  byKey: Breakdown[];
+}
+
+export interface VirtualKey {
+  id: string;
+  name: string;
+  preview: string;
+  provider: Provider;
+  budgetUsd: number | null;
+  budgetPeriod: Period;
+  cacheTtl: number;
+  createdAt: number;
+  lastUsedAt: number | null;
+  revokedAt: number | null;
+  spentThisPeriod: number;
+}
+
+export interface TagBudget {
+  id: string;
+  scope: "feature" | "user";
+  value: string;
+  amountUsd: number;
+  period: Period;
+  spent: number;
+}
