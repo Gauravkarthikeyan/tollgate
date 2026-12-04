@@ -85,7 +85,7 @@ export function Keys() {
                 <th className="px-4 py-2.5 font-medium">Budget</th>
                 <th className="px-4 py-2.5 font-medium">Cache</th>
                 <th className="px-4 py-2.5 font-medium">Last used</th>
-                <th className="w-12" />
+                <th className="w-36" />
               </tr>
             </thead>
             <tbody>
@@ -101,7 +101,8 @@ export function Keys() {
                   </td>
                   <td className="px-4 py-3 text-muted">{ttl(k.cacheTtl)}</td>
                   <td className="px-4 py-3 text-muted">{k.revokedAt ? "revoked" : k.lastUsedAt ? relativeTime(k.lastUsedAt) : "never"}</td>
-                  <td className="px-2 py-3">
+                  <td className="whitespace-nowrap px-2 py-3">
+                    {!k.revokedAt && <EditKeyDialog k={k} onSaved={load} />}
                     {!k.revokedAt && (
                       <ConfirmDialog
                         trigger={
@@ -126,7 +127,97 @@ export function Keys() {
   );
 }
 
-const EMPTY: NewKey = { name: "", provider: "openai", upstreamKey: "", budgetUsd: null, budgetPeriod: "month", cacheTtl: 0 };
+function EditKeyDialog({ k, onSaved }: { k: VirtualKey; onSaved: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(k.name);
+  const [budget, setBudget] = useState(k.budgetUsd == null ? "" : String(k.budgetUsd));
+  const [period, setPeriod] = useState(k.budgetPeriod);
+  const [cacheTtl, setCacheTtl] = useState(k.cacheTtl);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    try {
+      // An empty budget removes the limit.
+      await api.updateKey(k.id, { name: name.trim(), budgetUsd: budget.trim() ? Number(budget) : null, budgetPeriod: period, cacheTtl });
+      notify("Key updated", name.trim());
+      setOpen(false);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (o) {
+          setName(k.name);
+          setBudget(k.budgetUsd == null ? "" : String(k.budgetUsd));
+          setPeriod(k.budgetPeriod);
+          setCacheTtl(k.cacheTtl);
+          setError(null);
+        }
+      }}
+    >
+      <Dialog.Trigger render={<Button size="sm" variant="ghost">Edit</Button>} />
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-40 bg-black/40 transition-opacity duration-150 data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-[min(94vw,28rem)] -translate-x-1/2 -translate-y-1/2 rounded-xl border border-line bg-surface shadow-xl transition-[opacity,transform] duration-150 data-[ending-style]:scale-95 data-[ending-style]:opacity-0 data-[starting-style]:scale-95 data-[starting-style]:opacity-0">
+          <form onSubmit={submit}>
+            <div className="border-b border-line p-6 pb-4">
+              <Dialog.Title className="text-base font-semibold">Edit key</Dialog.Title>
+              <Dialog.Description className="mt-1 font-mono text-xs text-faint">{k.preview}</Dialog.Description>
+            </div>
+            <div className="grid grid-cols-2 gap-4 p-6">
+              <label className="col-span-2 text-xs font-medium text-muted">
+                Name
+                <input className={cn(field, "mt-1.5")} value={name} onChange={(e) => setName(e.target.value)} required />
+              </label>
+              <label className="text-xs font-medium text-muted">
+                Budget (USD)
+                <input type="number" min="0.01" step="0.01" inputMode="decimal" className={cn(field, "mt-1.5 font-mono")} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="no limit" />
+              </label>
+              <label className="text-xs font-medium text-muted">
+                per
+                <select className={cn(field, "mt-1.5")} value={period} onChange={(e) => setPeriod(e.target.value as VirtualKey["budgetPeriod"])}>
+                  <option value="month">month</option>
+                  <option value="day">day</option>
+                </select>
+              </label>
+              <label className="col-span-2 text-xs font-medium text-muted">
+                Cache identical requests
+                <select className={cn(field, "mt-1.5")} value={cacheTtl} onChange={(e) => setCacheTtl(Number(e.target.value))}>
+                  {[...new Set([0, 300, 3600, 86400, cacheTtl])].map((s) => (
+                    <option key={s} value={s}>
+                      {s === 0 ? "Off" : `for ${ttl(s)}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {error && (
+                <p role="alert" className="col-span-2 text-sm text-danger">
+                  {error}
+                </p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-line px-6 py-4">
+              <Dialog.Close render={<Button variant="ghost">Cancel</Button>} />
+              <Button variant="primary" type="submit">
+                Save
+              </Button>
+            </div>
+          </form>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+const EMPTY: NewKey ={ name: "", provider: "openai", upstreamKey: "", budgetUsd: null, budgetPeriod: "month", cacheTtl: 0 };
 
 function CreateKeyDialog({ onCreated }: { onCreated: () => void }) {
   const [open, setOpen] = useState(false);
