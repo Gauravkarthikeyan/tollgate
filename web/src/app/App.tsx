@@ -1,5 +1,5 @@
 import { Toast } from "@base-ui/react/toast";
-import { BookOpen, KeyRound, LayoutDashboard, ListTree } from "lucide-react";
+import { BookOpen, Gauge, KeyRound, LayoutDashboard, ListTree } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { AuthError, api, setToken } from "../lib/api";
 import { cn } from "../lib/cn";
@@ -7,6 +7,7 @@ import { navigate, usePage, type Page } from "../lib/router";
 import type { Call } from "../lib/types";
 import { Button } from "../ui/Button";
 import { Toasts, toastManager } from "../ui/toast";
+import { Budgets } from "./Budgets";
 import { Calls } from "./Calls";
 import { Keys } from "./Keys";
 import { Overview } from "./Overview";
@@ -16,6 +17,7 @@ const NAV: { page: Page; label: string; icon: typeof LayoutDashboard }[] = [
   { page: "overview", label: "Overview", icon: LayoutDashboard },
   { page: "calls", label: "Calls", icon: ListTree },
   { page: "keys", label: "Keys", icon: KeyRound },
+  { page: "budgets", label: "Budgets", icon: Gauge },
   { page: "setup", label: "Setup", icon: BookOpen },
 ];
 
@@ -89,7 +91,17 @@ export function App() {
           <p className="mt-auto hidden px-2.5 text-xs text-faint md:block">Prices: OpenAI &amp; Anthropic list rates</p>
         </nav>
         <main className="min-w-0 flex-1">
-          {page === "calls" ? <Calls live={live} /> : page === "keys" ? <Keys /> : page === "setup" ? <Setup /> : <Overview refreshKey={refreshKey} />}
+          {page === "calls" ? (
+            <Calls live={live} />
+          ) : page === "keys" ? (
+            <Keys />
+          ) : page === "budgets" ? (
+            <Budgets />
+          ) : page === "setup" ? (
+            <Setup />
+          ) : (
+            <Overview refreshKey={refreshKey} />
+          )}
         </main>
       </div>
       <Toasts />
