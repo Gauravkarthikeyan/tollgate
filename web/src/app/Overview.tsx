@@ -63,7 +63,7 @@ export function Overview({ refreshKey }: { refreshKey: number }) {
         </div>
       ) : (
         <>
-          <dl className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <Stat label="Spend" value={usd(s.totals.spend)} note={`last ${days} days`} hero />
             <Stat label="Saved by cache" value={usd(s.totals.saved)} note={`${count(s.totals.cacheHits)} cache hits`} />
             <Stat label="Calls" value={count(s.totals.calls)} note={s.totals.avgLatencyMs ? `${duration(s.totals.avgLatencyMs)} on average` : "none yet"} />
@@ -106,9 +106,9 @@ export function Overview({ refreshKey }: { refreshKey: number }) {
 
 function Stat({ label, value, note, hero, tone }: { label: string; value: string; note: string; hero?: boolean; tone?: "warn" }) {
   return (
-    <div className="rounded-xl border border-line bg-surface p-5">
+    <div className="rounded-xl border border-line bg-surface p-4 sm:p-5">
       <dt className="text-sm text-muted">{label}</dt>
-      <dd className={cn("mt-2 font-mono tabular-nums", hero ? "text-3xl font-medium" : "text-2xl", tone === "warn" && "text-warn")}>{value}</dd>
+      <dd className={cn("mt-2 font-mono tabular-nums", hero ? "text-2xl font-medium sm:text-3xl" : "text-xl sm:text-2xl", tone === "warn" && "text-warn")}>{value}</dd>
       <dd className="mt-1 text-xs text-faint">{note}</dd>
     </div>
   );

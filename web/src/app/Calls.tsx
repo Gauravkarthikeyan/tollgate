@@ -61,7 +61,44 @@ export function Calls({ live }: { live: Call[] }) {
         </label>
       </div>
 
-      <div className="mt-4 overflow-x-auto rounded-xl border border-line bg-surface">
+      {/* Phones: a compact list, so the cost is visible without scrolling sideways. */}
+      <ul className="mt-4 divide-y divide-line/70 rounded-xl border border-line bg-surface sm:hidden" aria-label="Calls">
+        {rows === null ? (
+          <li className="p-4">
+            <Skeleton className="h-24" />
+          </li>
+        ) : rows.length === 0 ? (
+          <li className="px-4 py-12 text-center text-sm text-muted">No calls to show.</li>
+        ) : (
+          rows.map((c) => (
+            <li key={c.id} className={cn(fresh.includes(c) && "animate-[arrive_1.4s_ease-out]")}>
+              <button type="button" aria-expanded={open === c.id} onClick={() => setOpen(open === c.id ? null : c.id)} className="flex w-full items-start gap-3 px-4 py-3 text-left">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">
+                    {c.feature ?? <span className="italic text-faint">untagged</span>}
+                    {c.user && <span className="text-faint"> · {c.user}</span>}
+                  </span>
+                  <span className="mt-0.5 block truncate font-mono text-xs text-muted">{c.model ?? "—"}</span>
+                  <span className="mt-0.5 block text-xs text-faint tabular-nums">
+                    {relativeTime(c.at)} · {duration(c.latencyMs)}
+                  </span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="font-mono text-sm tabular-nums">{c.cacheHit ? <span className="text-ok">cached</span> : usd(c.cost, { precise: true })}</span>
+                  <StatusBadge status={c.status} />
+                </span>
+              </button>
+              {open === c.id && (
+                <div className="px-4 pb-4">
+                  <CallDetail call={c} />
+                </div>
+              )}
+            </li>
+          ))
+        )}
+      </ul>
+
+      <div className="mt-4 hidden overflow-x-auto rounded-xl border border-line bg-surface sm:block">
         <table className="w-full min-w-[760px] text-sm">
           <thead className="border-b border-line text-left text-xs text-muted">
             <tr>
