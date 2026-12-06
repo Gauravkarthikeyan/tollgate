@@ -114,8 +114,8 @@ export function createAdmin(opts: AdminOptions) {
     return c.json(summary(store, until - days * DAY, until));
   });
 
-  api.get("/calls", (c) => {
-    const q = c.req.query();
+  /** The call log, filtered the same way for JSON and CSV. */
+  const queryCalls = (q: Record<string, string>, maxLimit: number, defaultLimit: number): Call[] => {
     const where: string[] = [];
     const args: (string | number)[] = [];
     const eq = (col: string, v: string | undefined) => {
@@ -135,11 +135,27 @@ export function createAdmin(opts: AdminOptions) {
       where.push("at < ?");
       args.push(Number(q.before));
     }
-    const limit = Math.min(500, Math.max(1, Number(q.limit ?? 100)));
+    if (q.since) {
+      where.push("at >= ?");
+      args.push(Number(q.since));
+    }
+    const limit = Math.min(maxLimit, Math.max(1, Number(q.limit ?? defaultLimit)));
     const rows = store.db
       .prepare(`SELECT * FROM calls ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY at DESC, rowid DESC LIMIT ?`)
       .all(...args, limit) as Record<string, unknown>[];
-    return c.json(rows.map(toCall));
+    return rows.map(toCall);
+  };
+
+  api.get("/calls", (c) => c.json(queryCalls(c.req.query(), 500, 100)));
+
+  // The same log as a spreadsheet, for finance or a one-off analysis.
+  api.get("/calls.csv", (c) => {
+    const calls = queryCalls(c.req.query(), 100_000, 100_000);
+    const date = new Date(now()).toISOString().slice(0, 10);
+    return c.body(callsToCsv(calls), 200, {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="tollgate-calls-${date}.csv"`,
+    });
   });
 
   // ---- keys ---------------------------------------------------------------------
@@ -226,6 +242,56 @@ export function createAdmin(opts: AdminOptions) {
   );
 
   return api;
+}
+
+const CSV_COLUMNS = [
+  "time_utc", "provider", "endpoint", "model", "feature", "user", "key_id", "status", "stream",
+  "input_tokens", "cache_read_tokens", "cache_write_tokens", "output_tokens",
+  "cost_usd", "cache_hit", "saved_usd", "latency_ms", "error", "call_id",
+] as const;
+
+/**
+ * One CSV cell. Quotes when needed, and neutralises values that a spreadsheet
+ * would run as a formula (=, +, -, @): feature and user names come from
+ * request headers, so they're untrusted.
+ */
+export function csvCell(v: string | number | boolean | null): string {
+  if (v === null) return "";
+  let s = String(v);
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function callsToCsv(calls: Call[]): string {
+  const lines = [CSV_COLUMNS.join(",")];
+  for (const c of calls) {
+    lines.push(
+      [
+        new Date(c.at).toISOString(),
+        c.provider,
+        c.endpoint,
+        c.model,
+        c.feature,
+        c.user,
+        c.keyId,
+        c.status,
+        c.stream,
+        c.usage.input,
+        c.usage.cacheRead,
+        c.usage.cacheWrite5m + c.usage.cacheWrite1h,
+        c.usage.output,
+        c.cost === null ? null : c.cost.toFixed(8),
+        c.cacheHit,
+        c.saved.toFixed(8),
+        c.latencyMs,
+        c.error,
+        c.id,
+      ]
+        .map(csvCell)
+        .join(","),
+    );
+  }
+  return `${lines.join("\r\n")}\r\n`;
 }
 
 function validateKeyFields(b: Record<string, unknown>): string | null {

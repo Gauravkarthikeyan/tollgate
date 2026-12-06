@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
-import { createAdmin } from "./admin.js";
+import { createAdmin, csvCell } from "./admin.js";
 import { Vault } from "./crypto.js";
 import { createProxy } from "./proxy.js";
 import { Store } from "./store.js";
@@ -113,10 +113,36 @@ describe("admin API", () => {
     expect((await api(`/budgets/${b.id}`, { method: "DELETE" })).status).toBe(204);
   });
 
+  it("exports the filtered call log as CSV", async () => {
+    const { api, proxy } = setup();
+    await proxy({ "x-tollgate-feature": "search", "x-tollgate-user": "u1" });
+    await proxy({ "x-tollgate-feature": "chat" });
+    const res = await api("/calls.csv?feature=search");
+    expect(res.headers.get("content-type")).toContain("text/csv");
+    expect(res.headers.get("content-disposition")).toMatch(/attachment; filename="tollgate-calls-2026-12-03\.csv"/);
+    const lines = (await res.text()).trim().split("\r\n");
+    expect(lines[0]).toBe(
+      "time_utc,provider,endpoint,model,feature,user,key_id,status,stream,input_tokens,cache_read_tokens,cache_write_tokens,output_tokens,cost_usd,cache_hit,saved_usd,latency_ms,error,call_id",
+    );
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/^2026-12-03T12:00:00\.000Z,openai,\/v1\/chat\/completions,gpt-4\.1,search,u1,,200,false,500000,0,0,0,1\.00000000,false,/);
+  });
+
+  it("quotes CSV cells and defuses spreadsheet formulas from untrusted tags", () => {
+    expect(csvCell('say "hi", ok')).toBe('"say ""hi"", ok"');
+    expect(csvCell("=HYPERLINK(\"http://evil\")")).toBe(`"'=HYPERLINK(""http://evil"")"`);
+    expect(csvCell("-2+3")).toBe("'-2+3");
+    expect(csvCell("@cmd")).toBe("'@cmd");
+    expect(csvCell(-2)).toBe("-2"); // real numbers stay numbers
+    expect(csvCell(null)).toBe("");
+    expect(csvCell("plain")).toBe("plain");
+  });
+
   it("requires the admin token when set, without affecting the proxy", async () => {
     const { app, proxy } = setup("admin-token");
     expect((await app.request("/api/summary")).status).toBe(401);
     expect((await app.request("/api/summary?token=admin-token")).status).toBe(200);
+    expect((await app.request("/api/calls.csv")).status).toBe(401);
     expect((await proxy({})).status).toBe(200);
   });
 });
