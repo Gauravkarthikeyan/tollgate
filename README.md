@@ -38,7 +38,7 @@ are. One Node process, one SQLite file, self-hosted.
   classifiers, extraction, lookups. Cache hits cost $0, and the dashboard
   shows what they saved.
 - **A dashboard**: spend over time, breakdowns, a live call log, keys and
-  budgets.
+  budgets. Export any filtered view of the call log as CSV for a spreadsheet.
 
 | Every call, as it happens | Keys with their budgets |
 |---|---|
@@ -164,7 +164,8 @@ The dashboard runs on a small JSON API under `/api` (send
 | Method | Path | |
 |---|---|---|
 | `GET` | `/api/summary?days=30` | Totals, spend per day, and breakdowns by feature, user, model and key |
-| `GET` | `/api/calls` | The call log; filter with `feature`, `user`, `model`, `keyId`, `errors=1`, `before`, `limit` |
+| `GET` | `/api/calls` | The call log; filter with `feature`, `user`, `model`, `keyId`, `errors=1`, `since`, `before`, `limit` |
+| `GET` | `/api/calls.csv` | The same, as a CSV download (up to 100,000 rows; cells that a spreadsheet would treat as formulas are neutralised) |
 | `GET` `POST` | `/api/keys` | List keys / create one (the secret is returned once) |
 | `PATCH` `DELETE` | `/api/keys/:id` | Change name, budget or cache / revoke |
 | `GET` `POST` | `/api/budgets` | List feature and user budgets with what they've spent / set one |
@@ -176,7 +177,7 @@ The dashboard runs on a small JSON API under `/api` (send
 
 ```sh
 npm run dev        # gateway on :8788 with reload, dashboard on Vite's dev server
-npm test           # 44 tests: pricing, usage parsing (streams included), the proxy, keys, budgets, cache, admin API
+npm test           # 46 tests: pricing, usage parsing (streams included), the proxy, keys, budgets, cache, admin API
 npm run typecheck
 ```
 
