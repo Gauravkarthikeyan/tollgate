@@ -56,6 +56,11 @@ export const api = {
   budgets: () => call<TagBudget[]>("/budgets"),
   setBudget: (b: Omit<TagBudget, "id" | "spent">) => call<TagBudget>("/budgets", { method: "POST", ...body(b) }),
   deleteBudget: (id: string) => call<void>(`/budgets/${id}`, { method: "DELETE" }),
+  /** A download link; the token rides in the query string because a plain link can't send headers. */
+  callsCsvUrl: (filter: Record<string, string> = {}) => {
+    const t = getToken();
+    return `/api/calls.csv?${new URLSearchParams({ ...filter, ...(t ? { token: t } : {}) })}`;
+  },
   streamUrl: () => {
     const t = getToken();
     return `/api/stream${t ? `?token=${encodeURIComponent(t)}` : ""}`;

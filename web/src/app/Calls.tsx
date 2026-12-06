@@ -1,4 +1,4 @@
-import { ChevronRight, Zap } from "lucide-react";
+import { ChevronRight, Download, Zap } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
@@ -59,6 +59,14 @@ export function Calls({ live }: { live: Call[] }) {
           <input type="checkbox" checked={errorsOnly} onChange={(e) => setErrorsOnly(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />
           Failed only
         </label>
+        <a
+          href={api.callsCsvUrl({ ...params, ...(errorsOnly ? { errors: "1" } : {}) })}
+          download
+          className="ml-auto inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-sm text-muted transition-colors duration-150 hover:border-line-strong hover:text-fg"
+        >
+          <Download className="size-3.5" aria-hidden />
+          Export CSV
+        </a>
       </div>
 
       {/* Phones: a compact list, so the cost is visible without scrolling sideways. */}
