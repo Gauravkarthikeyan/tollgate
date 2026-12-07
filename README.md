@@ -126,6 +126,9 @@ docker run -p 8788:8788 -v tollgate-data:/data \
   -e TOLLGATE_SECRET=… -e TOLLGATE_ADMIN_TOKEN=… tollgate
 ```
 
+CI builds this image on every push and checks that the container starts,
+serves the dashboard and can store a key.
+
 ## Configuration
 
 | Variable | Default | What it does |
@@ -200,8 +203,6 @@ Things to know before you rely on it:
   repeated requests, not conversations.
 - **One process, one SQLite file.** Comfortable for a product's traffic, but
   not a horizontally scaled gateway.
-- The Dockerfile follows the same layout as the tested build, but I couldn't
-  build the image in my environment.
 
 ## License
 
