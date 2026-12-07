@@ -15,6 +15,8 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/web/dist ./web/dist
+# The app runs as the unprivileged "node" user, so it must own its data directory.
+RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 EXPOSE 8788
 USER node
