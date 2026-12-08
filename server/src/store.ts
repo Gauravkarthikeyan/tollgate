@@ -51,6 +51,20 @@ export interface TagBudget {
   period: Period;
 }
 
+/** One budget alert, sent (or attempted) once per budget, period and threshold. */
+export interface Alert {
+  id: string;
+  at: number;
+  /** "key:<id>", "feature:<name>" or "user:<name>". */
+  budget: string;
+  periodStart: number;
+  /** Percent of the budget: 80 or 100. */
+  threshold: number;
+  message: string;
+  delivered: boolean;
+  error: string | null;
+}
+
 export interface CachedResponse {
   status: number;
   contentType: string;
@@ -122,6 +136,17 @@ export class Store {
         body BLOB NOT NULL,
         cost_usd REAL NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS alerts (
+        id TEXT PRIMARY KEY,
+        at INTEGER NOT NULL,
+        budget TEXT NOT NULL,
+        period_start INTEGER NOT NULL,
+        threshold INTEGER NOT NULL,
+        message TEXT NOT NULL,
+        delivered INTEGER NOT NULL DEFAULT 0,
+        error TEXT,
+        UNIQUE (budget, period_start, threshold)
+      );
       CREATE INDEX IF NOT EXISTS calls_by_time ON calls (at DESC);
       CREATE INDEX IF NOT EXISTS calls_by_feature ON calls (feature, at);
       CREATE INDEX IF NOT EXISTS calls_by_user ON calls (user, at);
@@ -151,6 +176,38 @@ export class Store {
     const sql = `SELECT COALESCE(SUM(cost_usd), 0) AS s FROM calls WHERE at >= ?${col ? ` AND ${col} = ?` : ""}`;
     const row = (col ? this.db.prepare(sql).get(since, val) : this.db.prepare(sql).get(since)) as { s: number };
     return Number(row.s);
+  }
+
+  // ---- alerts -------------------------------------------------------------------
+
+  /**
+   * Records an alert unless this budget already alerted at this threshold in
+   * this period. Returns the new alert, or null if it was already claimed, so
+   * concurrent calls and restarts can't send it twice.
+   */
+  claimAlert(a: Pick<Alert, "budget" | "periodStart" | "threshold" | "message">, at = Date.now()): Alert | null {
+    const id = newId("alr_");
+    const { changes } = this.db
+      .prepare("INSERT OR IGNORE INTO alerts (id, at, budget, period_start, threshold, message) VALUES (?, ?, ?, ?, ?, ?)")
+      .run(id, at, a.budget, a.periodStart, a.threshold, a.message);
+    return changes > 0 ? { id, at, ...a, delivered: false, error: null } : null;
+  }
+
+  markAlert(id: string, delivered: boolean, error: string | null = null): void {
+    this.db.prepare("UPDATE alerts SET delivered = ?, error = ? WHERE id = ?").run(delivered ? 1 : 0, error, id);
+  }
+
+  listAlerts(limit = 50): Alert[] {
+    return (this.db.prepare("SELECT * FROM alerts ORDER BY at DESC, rowid DESC LIMIT ?").all(limit) as Record<string, unknown>[]).map((r) => ({
+      id: String(r.id),
+      at: Number(r.at),
+      budget: String(r.budget),
+      periodStart: Number(r.period_start),
+      threshold: Number(r.threshold),
+      message: String(r.message),
+      delivered: Number(r.delivered) === 1,
+      error: r.error == null ? null : String(r.error),
+    }));
   }
 
   // ---- virtual keys -------------------------------------------------------------

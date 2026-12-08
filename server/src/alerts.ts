@@ -1,0 +1,117 @@
+import { periodStart, type Alert, type Call, type Period, type Store } from "./store.js";
+
+/** Percent of a budget at which an alert goes out, once per period each. */
+export const THRESHOLDS = [80, 100] as const;
+
+export interface AlertOptions {
+  store: Store;
+  /** Where alerts are POSTed. Slack incoming webhooks work as-is (they read `text`). */
+  url: string;
+  fetchImpl?: typeof fetch;
+  now?: () => number;
+}
+
+interface Watched {
+  ref: string;
+  label: string;
+  limit: number;
+  period: Period;
+  where: { keyId?: string; feature?: string; user?: string };
+}
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+
+/** When the period that started at `start` ends (UTC), for "blocked until …". */
+function periodEnd(period: Period, start: number): Date {
+  const d = new Date(start);
+  return period === "day" ? new Date(start + 86_400_000) : new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1));
+}
+
+/**
+ * Watches spend after every call and sends one alert when a budget reaches
+ * 80% and one when it reaches 100%. Alerts are claimed in the database before
+ * sending, so a restart or two concurrent calls never send the same one twice.
+ */
+export class BudgetAlerts {
+  private readonly now: () => number;
+  private readonly doFetch: typeof fetch;
+
+  constructor(private readonly opts: AlertOptions) {
+    this.now = opts.now ?? Date.now;
+    this.doFetch = opts.fetchImpl ?? fetch;
+  }
+
+  /** Budgets this call counts against. */
+  private watched(call: Call): Watched[] {
+    const out: Watched[] = [];
+    const key = call.keyId ? this.opts.store.getKey(call.keyId) : undefined;
+    if (key?.budgetUsd != null) {
+      out.push({ ref: `key:${key.id}`, label: `Key "${key.name}"`, limit: key.budgetUsd, period: key.budgetPeriod, where: { keyId: key.id } });
+    }
+    for (const b of this.opts.store.listBudgets()) {
+      const tag = b.scope === "feature" ? call.feature : call.user;
+      if (tag !== b.value) continue;
+      const label = `${b.scope === "feature" ? "Feature" : "User"} "${b.value}"`;
+      out.push({ ref: `${b.scope}:${b.value}`, label, limit: b.amountUsd, period: b.period, where: b.scope === "feature" ? { feature: tag } : { user: tag } });
+    }
+    return out;
+  }
+
+  /** Call after each recorded call. Resolves once any alerts are delivered (or failed). */
+  async afterCall(call: Call): Promise<Alert[]> {
+    if (!call.cost) return []; // free calls (cache hits, blocked calls) can't cross a line
+    const sent: Alert[] = [];
+    for (const w of this.watched(call)) {
+      const start = periodStart(w.period, this.now());
+      const spent = this.opts.store.spend(start, w.where);
+      const pct = (spent / w.limit) * 100;
+      // Only the highest line crossed: a call that jumps from 50% to 105% sends one alert.
+      const threshold = [...THRESHOLDS].reverse().find((t) => pct >= t);
+      if (!threshold) continue;
+      const kind = w.period === "day" ? "daily" : "monthly";
+      const message =
+        threshold === 100
+          ? `${w.label} is over its ${kind} budget: ${money(spent)} of ${money(w.limit)}. New calls are blocked until ${periodEnd(w.period, start).toISOString().slice(0, 16).replace("T", " ")} UTC.`
+          : `${w.label} has used ${Math.floor(pct)}% of its ${kind} budget: ${money(spent)} of ${money(w.limit)}.`;
+      const alert = this.opts.store.claimAlert({ budget: w.ref, periodStart: start, threshold, message }, this.now());
+      if (alert) sent.push(await this.deliver(alert, { spent, limit: w.limit, period: w.period }));
+    }
+    return sent;
+  }
+
+  /** A one-off message to check the webhook from the dashboard. Not recorded. */
+  async sendTest(): Promise<{ ok: boolean; error: string | null }> {
+    try {
+      const res = await this.doFetch(this.opts.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "user-agent": "tollgate-alerts" },
+        body: JSON.stringify({ text: "tollgate: test alert. Budget alerts will arrive here at 80% and 100% of each budget." }),
+        signal: AbortSignal.timeout(5_000),
+      });
+      return { ok: res.ok, error: res.ok ? null : `HTTP ${res.status}` };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
+  private async deliver(alert: Alert, figures: { spent: number; limit: number; period: Period }): Promise<Alert> {
+    try {
+      const res = await this.doFetch(this.opts.url, {
+        method: "POST",
+        headers: { "content-type": "application/json", "user-agent": "tollgate-alerts" },
+        body: JSON.stringify({
+          text: `tollgate: ${alert.message}`,
+          tollgate: { id: alert.id, budget: alert.budget, threshold: alert.threshold, ...figures, periodStart: new Date(alert.periodStart).toISOString() },
+        }),
+        signal: AbortSignal.timeout(5_000),
+      });
+      const error = res.ok ? null : `HTTP ${res.status}`;
+      this.opts.store.markAlert(alert.id, res.ok, error);
+      return { ...alert, delivered: res.ok, error };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      this.opts.store.markAlert(alert.id, false, error);
+      return { ...alert, error };
+    }
+  }
+}

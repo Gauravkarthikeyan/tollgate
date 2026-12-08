@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import type { BudgetAlerts } from "./alerts.js";
 import { hashKey, newVirtualKey, type Vault } from "./crypto.js";
 import { DEFAULT_PRICES, type Price, type Provider } from "./prices.js";
 import { periodStart, toCall, type Call, type Period, type Store } from "./store.js";
@@ -12,6 +13,8 @@ export interface AdminOptions {
   token?: string;
   prices?: Record<string, Price>;
   now?: () => number;
+  /** Set when TOLLGATE_ALERT_WEBHOOK is configured. */
+  alerts?: BudgetAlerts;
 }
 
 const DAY = 86_400_000;
@@ -223,6 +226,13 @@ export function createAdmin(opts: AdminOptions) {
     return c.json(store.setBudget({ scope: b.scope, value: b.value.trim(), amountUsd: amount, period: (b.period as Period) ?? "month" }), 201);
   });
   api.delete("/budgets/:id", (c) => (store.deleteBudget(c.req.param("id")) ? c.body(null, 204) : c.json({ error: "not found" }, 404)));
+
+  // ---- budget alerts -----------------------------------------------------------------
+  api.get("/alerts", (c) => c.json({ configured: !!opts.alerts, alerts: store.listAlerts(50) }));
+  api.post("/alerts/test", async (c) => {
+    if (!opts.alerts) return c.json({ error: "set TOLLGATE_ALERT_WEBHOOK to turn alerts on" }, 400);
+    return c.json(await opts.alerts.sendTest());
+  });
 
   api.get("/prices", (c) => c.json(opts.prices ?? DEFAULT_PRICES));
 

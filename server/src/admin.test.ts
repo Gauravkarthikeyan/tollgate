@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAdmin, csvCell } from "./admin.js";
+import { BudgetAlerts } from "./alerts.js";
 import { Vault } from "./crypto.js";
 import { createProxy } from "./proxy.js";
 import { Store } from "./store.js";
@@ -144,5 +145,28 @@ describe("admin API", () => {
     expect((await app.request("/api/summary?token=admin-token")).status).toBe(200);
     expect((await app.request("/api/calls.csv")).status).toBe(401);
     expect((await proxy({})).status).toBe(200);
+  });
+});
+
+describe("alerts API", () => {
+  it("lists sent alerts and sends a test message to the configured webhook", async () => {
+    const store = new Store(":memory:");
+    const posted: string[] = [];
+    const fetchImpl = (async (_u: unknown, init?: RequestInit) => {
+      posted.push(JSON.parse(String(init!.body)).text);
+      return new Response("ok");
+    }) as typeof fetch;
+    const off = new Hono().route("/api", createAdmin({ store }));
+    expect(await (await off.request("/api/alerts")).json()).toEqual({ configured: false, alerts: [] });
+    expect((await off.request("/api/alerts/test", { method: "POST" })).status).toBe(400);
+
+    const alerts = new BudgetAlerts({ store, url: "https://hooks.example/x", fetchImpl });
+    const on = new Hono().route("/api", createAdmin({ store, alerts }));
+    store.claimAlert({ budget: "feature:summaries", periodStart: 0, threshold: 80, message: "m" });
+    const listed = (await (await on.request("/api/alerts")).json()) as { configured: boolean; alerts: { budget: string }[] };
+    expect(listed.configured).toBe(true);
+    expect(listed.alerts.map((a) => a.budget)).toEqual(["feature:summaries"]);
+    expect(await (await on.request("/api/alerts/test", { method: "POST" })).json()).toEqual({ ok: true, error: null });
+    expect(posted[0]).toMatch(/^tollgate: test alert/);
   });
 });
