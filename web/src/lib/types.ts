@@ -77,3 +77,15 @@ export interface TagBudget {
   period: Period;
   spent: number;
 }
+
+export interface BudgetAlert {
+  id: string;
+  at: number;
+  /** "key:<id>", "feature:<name>" or "user:<name>". */
+  budget: string;
+  periodStart: number;
+  threshold: number;
+  message: string;
+  delivered: boolean;
+  error: string | null;
+}

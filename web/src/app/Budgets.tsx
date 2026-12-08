@@ -1,8 +1,9 @@
-import { Tags, Trash2 } from "lucide-react";
+import { BellRing, Send, Tags, Trash2 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../lib/api";
 import { cn } from "../lib/cn";
-import type { Period, TagBudget } from "../lib/types";
+import { relativeTime } from "../lib/format";
+import type { BudgetAlert, Period, TagBudget } from "../lib/types";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Skeleton } from "../ui/Skeleton";
@@ -94,7 +95,92 @@ export function Budgets() {
           </table>
         )}
       </div>
+
+      <Alerts />
     </div>
+  );
+}
+
+/** Where budget alerts go, a test button, and what was sent this month and last. */
+function Alerts() {
+  const [state, setState] = useState<{ configured: boolean; alerts: BudgetAlert[] } | null>(null);
+  const [testing, setTesting] = useState(false);
+  useEffect(() => void api.alerts().then(setState), []);
+
+  const test = async () => {
+    setTesting(true);
+    try {
+      const r = await api.testAlert();
+      if (r.ok) notify("Test alert sent", "Check the channel your webhook posts to.");
+      else notify("The webhook didn't accept it", r.error ?? "unknown error", "error");
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <section className="mt-10" aria-labelledby="alerts-title">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="alerts-title" className="text-lg font-semibold">
+            Alerts
+          </h2>
+          <p className="mt-1 max-w-2xl text-sm text-muted text-pretty">
+            One message when a key, feature or user budget reaches 80%, and one when it's spent. Once per budget per period, so a busy day doesn't flood the channel.
+          </p>
+        </div>
+        {state?.configured && (
+          <Button size="sm" onClick={() => void test()} disabled={testing}>
+            <Send className="size-3.5" aria-hidden />
+            Send a test
+          </Button>
+        )}
+      </div>
+
+      <div className="mt-4 rounded-xl border border-line bg-surface">
+        {state === null ? (
+          <div className="p-5">
+            <Skeleton className="h-10" />
+          </div>
+        ) : !state.configured ? (
+          <div className="p-5 text-sm">
+            <p className="font-medium">Alerts are off.</p>
+            <p className="mt-1 text-muted text-pretty">
+              Start tollgate with a webhook URL to turn them on. A Slack incoming webhook works as it is; anything else receives JSON with a <code className="font-mono text-fg">text</code> field and the numbers.
+            </p>
+            <pre className="mt-3 overflow-x-auto rounded-md border border-line bg-bg px-3 py-2 font-mono text-[13px]">TOLLGATE_ALERT_WEBHOOK=https://hooks.slack.com/services/… npm start</pre>
+          </div>
+        ) : state.alerts.length === 0 ? (
+          <div className="px-6 py-12 text-center">
+            <BellRing className="mx-auto size-6 text-faint" aria-hidden />
+            <p className="mt-3 font-medium">Nothing sent yet</p>
+            <p className="mt-1 text-sm text-muted">Alerts show up here as they go out, with whether the webhook accepted them.</p>
+          </div>
+        ) : (
+          <ul>
+            {state.alerts.map((a) => (
+              <li key={a.id} className="flex items-start gap-3 border-t border-line/70 px-4 py-3 text-sm first:border-t-0">
+                <span
+                  className={cn(
+                    "mt-0.5 shrink-0 rounded px-1.5 py-0.5 font-mono text-xs tabular-nums",
+                    a.threshold >= 100 ? "bg-danger/15 text-danger" : "bg-accent/15 text-accent",
+                  )}
+                >
+                  {a.threshold}%
+                </span>
+                <p className="min-w-0 flex-1 text-pretty">{a.message}</p>
+                <span className="shrink-0 text-right text-xs text-muted tabular-nums">
+                  {relativeTime(a.at)}
+                  <span className={cn("block", a.delivered ? "text-ok" : "text-danger")} title={a.error ?? undefined}>
+                    {a.delivered ? "delivered" : `failed${a.error ? `: ${a.error}` : ""}`}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
   );
 }
 
