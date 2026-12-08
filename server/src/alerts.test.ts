@@ -66,4 +66,12 @@ describe("budget alerts", () => {
     expect(await alerts.afterCall(call(0.01))).toEqual([]);
     expect(store.listAlerts()[0]).toMatchObject({ delivered: false, error: "connect ECONNREFUSED" });
   });
+
+  it("doesn't let float drift turn 90% into 89%", async () => {
+    const { store, posts, alerts, call } = setup();
+    store.setBudget({ scope: "feature", value: "summaries", amountUsd: 1, period: "month" });
+    for (let i = 0; i < 3; i++) await alerts.afterCall(call(0.3));
+    expect(posts[0]!.text).toContain("used 90%");
+    expect(posts[0]!.text).toContain("$0.90 of $1.00");
+  });
 });

@@ -63,7 +63,8 @@ export class BudgetAlerts {
     const sent: Alert[] = [];
     for (const w of this.watched(call)) {
       const start = periodStart(w.period, this.now());
-      const spent = this.opts.store.spend(start, w.where);
+      // Summed floats drift (0.3 + 0.3 + 0.3 = 0.8999…); round to micro-dollars.
+      const spent = Math.round(this.opts.store.spend(start, w.where) * 1e6) / 1e6;
       const pct = (spent / w.limit) * 100;
       // Only the highest line crossed: a call that jumps from 50% to 105% sends one alert.
       const threshold = [...THRESHOLDS].reverse().find((t) => pct >= t);
