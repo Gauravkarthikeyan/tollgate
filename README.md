@@ -30,6 +30,10 @@ are. One Node process, one SQLite file, self-hosted.
 - **Budgets with teeth.** Give a key, a feature or a customer a daily or
   monthly cap. Once it's used up, new calls get a `429` in the provider's own
   error format, and the provider is never called.
+- **Alerts before the wall.** Point `TOLLGATE_ALERT_WEBHOOK` at a Slack
+  incoming webhook (or anything that takes JSON) and every budget posts once
+  at 80% and once when it's spent, per period. No flood on a busy day, and
+  no repeat after a restart.
 - **tollgate keys** (`tg_…`) stand in for your real provider keys. Your app
   never holds the real key, each key gets its own budget and cache, and
   revoking one doesn't mean rotating your OpenAI key. Provider keys are
@@ -47,6 +51,8 @@ are. One Node process, one SQLite file, self-hosted.
 | Budgets per feature and customer | On a phone |
 |---|---|
 | ![Budgets for the onboarding-email feature and the acme-corp customer, each with a meter of what this period has used](docs/budgets.png) | <img alt="The overview on a phone: four stat tiles in two rows, then the spend chart" src="docs/phone.png" width="300"> |
+
+![The Alerts section of the Budgets page: three alerts sent and delivered (acme-corp at 84% of its daily budget, the summaries feature at 90% and then over its monthly budget with new calls blocked until 1 January) and a "Test alert sent" toast](docs/alerts.png)
 
 ## How it works
 
@@ -141,6 +147,7 @@ serves the dashboard and can store a key.
 | `TOLLGATE_PRICES` | unset | Path to a JSON file that overrides or adds model prices (same shape as `server/src/prices.ts`) |
 | `TOLLGATE_OPENAI_BASE` / `TOLLGATE_ANTHROPIC_BASE` | the public APIs | Send traffic somewhere else, for example a regional endpoint |
 | `TOLLGATE_INJECT_STREAM_USAGE` | `true` | Ask OpenAI for usage on streamed chat completions |
+| `TOLLGATE_ALERT_WEBHOOK` | unset | POST budget alerts here at 80% and 100%. The body is `{"text": "tollgate: …", "tollgate": {budget, threshold, spent, limit, period, periodStart}}`, which a Slack incoming webhook posts as-is |
 
 ## Response headers
 
@@ -173,6 +180,8 @@ The dashboard runs on a small JSON API under `/api` (send
 | `PATCH` `DELETE` | `/api/keys/:id` | Change name, budget or cache / revoke |
 | `GET` `POST` | `/api/budgets` | List feature and user budgets with what they've spent / set one |
 | `DELETE` | `/api/budgets/:id` | Remove a budget |
+| `GET` | `/api/alerts` | Whether alerts are on, and the last 50 sent (with delivery status) |
+| `POST` | `/api/alerts/test` | Send a test message to the alert webhook |
 | `GET` | `/api/prices` | The price table in use |
 | `GET` | `/api/stream` | Server-Sent Events: one `call` event per finished call |
 
@@ -180,7 +189,7 @@ The dashboard runs on a small JSON API under `/api` (send
 
 ```sh
 npm run dev        # gateway on :8788 with reload, dashboard on Vite's dev server
-npm test           # 46 tests: pricing, usage parsing (streams included), the proxy, keys, budgets, cache, admin API
+npm test           # 52 tests: pricing, usage parsing (streams included), the proxy, keys, budgets, alerts, cache, admin API
 npm run typecheck
 ```
 
@@ -199,6 +208,9 @@ Things to know before you rely on it:
 - **Budgets stop the next call, not the current one.** A call's cost is only
   known when it finishes, so the call that crosses the line completes; the
   ones after it are refused.
+- **Alerts aren't retried.** If the webhook is down when a budget crosses a
+  line, the dashboard shows the failed alert, but it isn't sent again that
+  period. I chose that over a retry queue to keep it one process; it may change.
 - **The cache matches exact request bodies.** It's for deterministic,
   repeated requests, not conversations.
 - **One process, one SQLite file.** Comfortable for a product's traffic, but
