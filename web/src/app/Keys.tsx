@@ -40,6 +40,31 @@ export function BudgetMeter({ spent, limit, period }: { spent: number; limit: nu
   );
 }
 
+/** One bar per day, scaled to the key's own busiest day. Today is the last bar. */
+export function SpendBars({ daily }: { daily: number[] }) {
+  const total = daily.reduce((a, b) => a + b, 0);
+  if (total === 0) return <span className="text-sm text-faint">No spend</span>;
+  const max = Math.max(...daily);
+  const w = 6;
+  const gap = 2;
+  const h = 24;
+  return (
+    <div className="flex items-end gap-2.5">
+      <svg width={daily.length * (w + gap) - gap} height={h} role="img" aria-label={`${usd(total)} over the last ${daily.length} days`}>
+        {daily.map((d, i) => {
+          const bh = d > 0 ? Math.max(2, (d / max) * h) : 1;
+          return (
+            <rect key={i} x={i * (w + gap)} y={h - bh} width={w} height={bh} rx={1} className={d > 0 ? "fill-series" : "fill-line"}>
+              <title>{`${daily.length - 1 - i === 0 ? "Today" : `${daily.length - 1 - i}d ago`}: ${usd(d)}`}</title>
+            </rect>
+          );
+        })}
+      </svg>
+      <span className="font-mono text-[13px] tabular-nums text-muted">{usd(total)}</span>
+    </div>
+  );
+}
+
 export function Keys() {
   const [keys, setKeys] = useState<VirtualKey[] | null>(null);
   const load = () => void api.keys().then(setKeys);
@@ -77,12 +102,13 @@ export function Keys() {
             <p className="mt-1 text-sm text-muted">Create one per app or environment, so each gets its own budget.</p>
           </div>
         ) : (
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[860px] text-sm">
             <thead className="border-b border-line text-left text-xs text-muted">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Name</th>
                 <th className="px-4 py-2.5 font-medium">Provider</th>
                 <th className="px-4 py-2.5 font-medium">Budget</th>
+                <th className="px-4 py-2.5 font-medium">Last 14 days</th>
                 <th className="px-4 py-2.5 font-medium">Cache</th>
                 <th className="px-4 py-2.5 font-medium">Last used</th>
                 <th className="w-36" />
@@ -98,6 +124,9 @@ export function Keys() {
                   <td className="px-4 py-3">{k.provider === "openai" ? "OpenAI" : "Anthropic"}</td>
                   <td className="px-4 py-3">
                     <BudgetMeter spent={k.spentThisPeriod} limit={k.budgetUsd} period={k.budgetPeriod} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <SpendBars daily={k.daily} />
                   </td>
                   <td className="px-4 py-3 text-muted">{ttl(k.cacheTtl)}</td>
                   <td className="px-4 py-3 text-muted">{k.revokedAt ? "revoked" : k.lastUsedAt ? relativeTime(k.lastUsedAt) : "never"}</td>

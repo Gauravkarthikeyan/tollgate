@@ -67,6 +67,8 @@ export interface VirtualKey {
   lastUsedAt: number | null;
   revokedAt: number | null;
   spentThisPeriod: number;
+  /** Spend per UTC day for the last 14 days, oldest first. */
+  daily: number[];
 }
 
 export interface TagBudget {
@@ -88,4 +90,27 @@ export interface BudgetAlert {
   message: string;
   delivered: boolean;
   error: string | null;
+}
+
+export interface PriceRates {
+  input: number;
+  output: number;
+  cacheRead?: number;
+  cacheWrite5m?: number;
+  cacheWrite1h?: number;
+}
+
+export interface CatalogModel extends PriceRates {
+  id: string;
+  provider: Provider;
+  longAbove?: number;
+  long?: PriceRates;
+  overridden: boolean;
+  usage30d: { calls: number; spend: number };
+}
+
+export interface PriceCatalog {
+  sources: Record<Provider, { url: string; asOf: string; note: string }>;
+  models: CatalogModel[];
+  unpriced: { model: string; calls: number }[];
 }
