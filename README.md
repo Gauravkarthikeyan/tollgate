@@ -46,7 +46,7 @@ are. One Node process, one SQLite file, self-hosted.
 
 | Every call, as it happens | Keys with their budgets |
 |---|---|
-| ![The call log: time, feature and user, model, tokens in and out, cost, latency and status per call, one row expanded to show input, cache reads, cache writes and output tokens](docs/calls.png) | ![Three tollgate keys with budget meters, cache settings and last-used times](docs/keys.png) |
+| ![The call log: time, feature and user, model, tokens in and out, cost, latency and status per call, one row expanded to show input, cache reads, cache writes and output tokens](docs/calls.png) | ![Three tollgate keys with budget meters, 14 days of daily spend as small bars, cache settings and last-used times](docs/keys.png) |
 
 | Budgets per feature and customer | On a phone |
 |---|---|
@@ -166,6 +166,12 @@ numbers, so a change to the table is a deliberate one. Models that aren't in the
 table, fine-tunes included, are logged as **unpriced** rather than guessed, and
 the dashboard says how many there were. Add their prices with `TOLLGATE_PRICES`.
 
+The dashboard's Prices page shows the whole table next to its sources, puts the
+models you actually used in the last 30 days first, and lists every unpriced
+model it has seen by name, so you know exactly what to add.
+
+![The Prices page: the Anthropic and OpenAI sources with their dates, a warning that one fine-tuned model has no price (127 calls), and the rates for the five models used in the last 30 days, sorted by spend](docs/prices.png)
+
 ## Admin API
 
 The dashboard runs on a small JSON API under `/api` (send
@@ -176,20 +182,21 @@ The dashboard runs on a small JSON API under `/api` (send
 | `GET` | `/api/summary?days=30` | Totals, spend per day, and breakdowns by feature, user, model and key |
 | `GET` | `/api/calls` | The call log; filter with `feature`, `user`, `model`, `keyId`, `errors=1`, `since`, `before`, `limit` |
 | `GET` | `/api/calls.csv` | The same, as a CSV download (up to 100,000 rows; cells that a spreadsheet would treat as formulas are neutralised) |
-| `GET` `POST` | `/api/keys` | List keys / create one (the secret is returned once) |
+| `GET` `POST` | `/api/keys` | List keys with this period's spend and 14 days of daily spend / create one (the secret is returned once) |
 | `PATCH` `DELETE` | `/api/keys/:id` | Change name, budget or cache / revoke |
 | `GET` `POST` | `/api/budgets` | List feature and user budgets with what they've spent / set one |
 | `DELETE` | `/api/budgets/:id` | Remove a budget |
 | `GET` | `/api/alerts` | Whether alerts are on, and the last 50 sent (with delivery status) |
 | `POST` | `/api/alerts/test` | Send a test message to the alert webhook |
 | `GET` | `/api/prices` | The price table in use |
+| `GET` | `/api/prices/catalog` | Prices with their sources, 30-day usage per model, and unpriced models seen |
 | `GET` | `/api/stream` | Server-Sent Events: one `call` event per finished call |
 
 ## Development
 
 ```sh
 npm run dev        # gateway on :8788 with reload, dashboard on Vite's dev server
-npm test           # 52 tests: pricing, usage parsing (streams included), the proxy, keys, budgets, alerts, cache, admin API
+npm test           # 56 tests: pricing, usage parsing (streams included), the proxy, keys, budgets, alerts, cache, admin API
 npm run typecheck
 ```
 
