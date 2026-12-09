@@ -14,6 +14,20 @@
 
 export type Provider = "openai" | "anthropic";
 
+/** Where DEFAULT_PRICES come from, shown on the dashboard's Prices page. */
+export const PRICE_SOURCES: Record<Provider, { url: string; asOf: string; note: string }> = {
+  anthropic: {
+    url: "https://platform.claude.com/docs/en/about-claude/pricing",
+    asOf: "2026-11-03",
+    note: "Cache writes are 1.25x input (5-minute TTL) or 2x (1-hour TTL).",
+  },
+  openai: {
+    url: "https://developers.openai.com/api/docs/pricing",
+    asOf: "2026-12-02",
+    note: "Standard tier. Long-context rates apply above 272K input tokens.",
+  },
+};
+
 export interface Rates {
   input: number;
   output: number;

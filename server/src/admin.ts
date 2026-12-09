@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { BudgetAlerts } from "./alerts.js";
 import { hashKey, newVirtualKey, type Vault } from "./crypto.js";
-import { DEFAULT_PRICES, type Price, type Provider } from "./prices.js";
+import { DEFAULT_PRICES, PRICE_SOURCES, findPrice, type Price, type Provider } from "./prices.js";
 import { periodStart, toCall, type Call, type Period, type Store } from "./store.js";
 
 export interface AdminOptions {
@@ -18,6 +18,8 @@ export interface AdminOptions {
 }
 
 const DAY = 86_400_000;
+/** Days in the per-key spend trend on the Keys page. */
+export const TREND_DAYS = 14;
 
 /** Live feed of calls for the dashboard: the proxy emits, SSE clients listen. */
 export const callFeed = new EventEmitter();
@@ -162,12 +164,35 @@ export function createAdmin(opts: AdminOptions) {
   });
 
   // ---- keys ---------------------------------------------------------------------
-  const withSpend = <T extends { id: string; budgetPeriod: Period }>(k: T) => ({
+  const withSpend = <T extends { id: string; budgetPeriod: Period }>(k: T, daily?: Map<string, number[]>) => ({
     ...k,
     spentThisPeriod: store.spend(periodStart(k.budgetPeriod, now()), { keyId: k.id }),
+    ...(daily && { daily: daily.get(k.id) ?? new Array<number>(TREND_DAYS).fill(0) }),
   });
 
-  api.get("/keys", (c) => c.json(store.listKeys().map(withSpend)));
+  /** Spend per key per UTC day for the last TREND_DAYS days (today last), in one query. */
+  const dailyByKey = () => {
+    const first = Math.floor(now() / DAY) * DAY - (TREND_DAYS - 1) * DAY;
+    const rows = store.db
+      .prepare(
+        `SELECT key_id, (at / ${DAY}) * ${DAY} AS day, COALESCE(SUM(cost_usd), 0) AS spend
+         FROM calls WHERE at >= ? AND key_id IS NOT NULL GROUP BY key_id, day`,
+      )
+      .all(first) as { key_id: string; day: number; spend: number }[];
+    const out = new Map<string, number[]>();
+    for (const r of rows) {
+      const series = out.get(r.key_id) ?? new Array<number>(TREND_DAYS).fill(0);
+      const i = (Number(r.day) - first) / DAY;
+      if (i >= 0 && i < TREND_DAYS) series[i] = Number(r.spend);
+      out.set(r.key_id, series);
+    }
+    return out;
+  };
+
+  api.get("/keys", (c) => {
+    const daily = dailyByKey();
+    return c.json(store.listKeys().map((k) => withSpend(k, daily)));
+  });
 
   api.post("/keys", async (c) => {
     if (!vault) return c.json({ error: "Set TOLLGATE_SECRET to store provider keys." }, 400);
@@ -235,6 +260,41 @@ export function createAdmin(opts: AdminOptions) {
   });
 
   api.get("/prices", (c) => c.json(opts.prices ?? DEFAULT_PRICES));
+
+  // Prices with where they came from and how much each model was used lately,
+  // plus models seen in traffic that have no price (their calls cost "unknown").
+  api.get("/prices/catalog", (c) => {
+    const prices = opts.prices ?? DEFAULT_PRICES;
+    const since = now() - 30 * DAY;
+    const used = store.db
+      .prepare(
+        `SELECT model, COUNT(*) AS calls, COALESCE(SUM(cost_usd), 0) AS spend
+         FROM calls WHERE at >= ? AND model IS NOT NULL GROUP BY model`,
+      )
+      .all(since) as { model: string; calls: number; spend: number }[];
+    // Dated snapshots ("gpt-5.4-2026-03-05") count toward the model they're priced as.
+    const usage = new Map<string, { calls: number; spend: number }>();
+    const unpriced: { model: string; calls: number }[] = [];
+    for (const u of used) {
+      const id = findPrice(u.model, prices)?.id;
+      if (!id) {
+        unpriced.push({ model: u.model, calls: Number(u.calls) });
+        continue;
+      }
+      const t = usage.get(id) ?? { calls: 0, spend: 0 };
+      usage.set(id, { calls: t.calls + Number(u.calls), spend: t.spend + Number(u.spend) });
+    }
+    return c.json({
+      sources: PRICE_SOURCES,
+      models: Object.entries(prices).map(([id, p]) => ({
+        id,
+        ...p,
+        overridden: opts.prices !== undefined && JSON.stringify(opts.prices[id]) !== JSON.stringify(DEFAULT_PRICES[id]),
+        usage30d: usage.get(id) ?? { calls: 0, spend: 0 },
+      })),
+      unpriced,
+    });
+  });
 
   api.get("/stream", (c) =>
     streamSSE(c, async (stream) => {

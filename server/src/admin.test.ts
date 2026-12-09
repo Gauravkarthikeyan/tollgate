@@ -170,3 +170,38 @@ describe("alerts API", () => {
     expect(posted[0]).toMatch(/^tollgate: test alert/);
   });
 });
+
+describe("trends and the price catalog", () => {
+  const base = { provider: "openai" as const, endpoint: "/v1/chat/completions", feature: null, user: null, status: 200, latencyMs: 5, stream: false,
+    usage: { input: 1, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 }, error: null, cacheHit: false, saved: 0 };
+
+  it("gives each key 14 days of daily spend, today last", async () => {
+    const { api, store } = setup();
+    const { key } = (await (await api("/keys", { method: "POST", body: JSON.stringify({ name: "x", provider: "openai", upstreamKey: "k" }) })).json()) as { key: { id: string } };
+    const today = Date.UTC(2026, 11, 3, 9);
+    store.addCall({ ...base, at: today, model: "gpt-4.1", cost: 1.5, keyId: key.id });
+    store.addCall({ ...base, at: today - 2 * 86_400_000, model: "gpt-4.1", cost: 0.25, keyId: key.id });
+    store.addCall({ ...base, at: today - 20 * 86_400_000, model: "gpt-4.1", cost: 9, keyId: key.id }); // outside the window
+    const [k] = (await (await api("/keys")).json()) as { daily: number[] }[];
+    expect(k!.daily).toHaveLength(14);
+    expect(k!.daily.at(-1)).toBe(1.5);
+    expect(k!.daily.at(-3)).toBe(0.25);
+    expect(k!.daily.reduce((a, b) => a + b, 0)).toBe(1.75);
+  });
+
+  it("lists prices with sources and usage, and flags models it can't price", async () => {
+    const { api, store } = setup();
+    const at = Date.UTC(2026, 11, 2);
+    store.addCall({ ...base, at, model: "gpt-4.1-2025-04-14", cost: 0.5, keyId: null });
+    store.addCall({ ...base, at, model: "gpt-4.1", cost: 0.25, keyId: null });
+    store.addCall({ ...base, at, model: "mystery-model-9", cost: null, keyId: null });
+    const cat = (await (await api("/prices/catalog")).json()) as {
+      sources: Record<string, { asOf: string }>;
+      models: { id: string; usage30d: { calls: number; spend: number } }[];
+      unpriced: { model: string; calls: number }[];
+    };
+    expect(cat.sources.openai!.asOf).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(cat.models.find((m) => m.id === "gpt-4.1")!.usage30d).toEqual({ calls: 2, spend: 0.75 });
+    expect(cat.unpriced).toEqual([{ model: "mystery-model-9", calls: 1 }]);
+  });
+});
