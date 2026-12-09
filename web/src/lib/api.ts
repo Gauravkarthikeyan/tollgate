@@ -1,4 +1,4 @@
-import type { BudgetAlert, Call, Period, Provider, Summary, TagBudget, VirtualKey } from "./types";
+import type { BudgetAlert, Call, Period, PriceCatalog, Provider, Summary, TagBudget, VirtualKey } from "./types";
 
 const TOKEN_KEY = "tollgate:admin-token";
 export class AuthError extends Error {}
@@ -57,6 +57,7 @@ export const api = {
   setBudget: (b: Omit<TagBudget, "id" | "spent">) => call<TagBudget>("/budgets", { method: "POST", ...body(b) }),
   deleteBudget: (id: string) => call<void>(`/budgets/${id}`, { method: "DELETE" }),
   alerts: () => call<{ configured: boolean; alerts: BudgetAlert[] }>("/alerts"),
+  priceCatalog: () => call<PriceCatalog>("/prices/catalog"),
   testAlert: () => call<{ ok: boolean; error: string | null }>("/alerts/test", { method: "POST" }),
   /** A download link; the token rides in the query string because a plain link can't send headers. */
   callsCsvUrl: (filter: Record<string, string> = {}) => {

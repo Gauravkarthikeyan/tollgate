@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export const PAGES = ["overview", "calls", "keys", "budgets", "setup"] as const;
+export const PAGES = ["overview", "calls", "keys", "budgets", "prices", "setup"] as const;
 export type Page = (typeof PAGES)[number];
 
 export function parsePage(path: string): Page {

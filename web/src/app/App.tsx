@@ -1,5 +1,5 @@
 import { Toast } from "@base-ui/react/toast";
-import { BookOpen, Gauge, KeyRound, LayoutDashboard, ListTree } from "lucide-react";
+import { BookOpen, CircleDollarSign, Gauge, KeyRound, LayoutDashboard, ListTree } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { AuthError, api, setToken } from "../lib/api";
 import { cn } from "../lib/cn";
@@ -11,6 +11,7 @@ import { Budgets } from "./Budgets";
 import { Calls } from "./Calls";
 import { Keys } from "./Keys";
 import { Overview } from "./Overview";
+import { Prices } from "./Prices";
 import { Setup } from "./Setup";
 
 const NAV: { page: Page; label: string; icon: typeof LayoutDashboard }[] = [
@@ -18,6 +19,7 @@ const NAV: { page: Page; label: string; icon: typeof LayoutDashboard }[] = [
   { page: "calls", label: "Calls", icon: ListTree },
   { page: "keys", label: "Keys", icon: KeyRound },
   { page: "budgets", label: "Budgets", icon: Gauge },
+  { page: "prices", label: "Prices", icon: CircleDollarSign },
   { page: "setup", label: "Setup", icon: BookOpen },
 ];
 
@@ -88,7 +90,6 @@ export function App() {
               {label}
             </button>
           ))}
-          <p className="mt-auto hidden px-2.5 text-xs text-faint md:block">Prices: OpenAI &amp; Anthropic list rates</p>
         </nav>
         <main className="min-w-0 flex-1">
           {page === "calls" ? (
@@ -97,6 +98,8 @@ export function App() {
             <Keys />
           ) : page === "budgets" ? (
             <Budgets />
+          ) : page === "prices" ? (
+            <Prices />
           ) : page === "setup" ? (
             <Setup />
           ) : (

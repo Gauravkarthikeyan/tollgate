@@ -61,6 +61,8 @@ const PROFILES: Profile[] = [
   { feature: "summaries", model: "claude-opus-5-5", provider: "anthropic", keyId: keys.web.id, perDay: [25, 60], input: [12_000, 40_000], output: [600, 1800], cached: 0.3, stream: true },
   { feature: "onboarding-email", model: "gpt-6.2-sol", provider: "openai", keyId: keys.jobs.id, perDay: [15, 45], input: [1500, 4000], output: [300, 900], cached: 0, stream: false },
   { feature: "triage", model: "claude-haiku-5-5", provider: "anthropic", keyId: keys.staging.id, perDay: [60, 140], input: [600, 1800], output: [20, 120], cached: 0, stream: false },
+  // A fine-tune has no list price, so these calls show up as "unpriced".
+  { feature: "classifier", model: "ft:gpt-5.4-mini:acme::tickets-v3", provider: "openai", keyId: keys.jobs.id, perDay: [20, 50], input: [300, 900], output: [5, 20], cached: 0, stream: false },
 ];
 const USERS = ["acme-corp", "globex", "initech", "umbrella", "hooli", "stark-ind", "wayne-ent", null] as const;
 
@@ -81,7 +83,7 @@ for (let d = 29; d >= 0; d--) {
       const usage: Usage = { ...EMPTY_USAGE, input: prompt - cacheRead, cacheRead, output: between(...p.output) };
       const failed = rand() < 0.012;
       const cacheHit = !failed && !p.stream && p.keyId === keys.jobs.id && rand() < 0.12;
-      const cost = costOf(p.model, usage) ?? 0;
+      const cost = costOf(p.model, usage);
       store.addCall({
         at,
         provider: p.provider,
@@ -97,7 +99,7 @@ for (let d = 29; d >= 0; d--) {
         error: failed ? "Overloaded" : null,
         keyId: p.keyId,
         cacheHit,
-        saved: cacheHit ? cost : 0,
+        saved: cacheHit ? (cost ?? 0) : 0,
       });
       n++;
     }
