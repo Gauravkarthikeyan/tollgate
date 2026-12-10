@@ -146,7 +146,7 @@ function Alerts() {
           <div className="p-5 text-sm">
             <p className="font-medium">Alerts are off.</p>
             <p className="mt-1 text-muted text-pretty">
-              Start tollgate with a webhook URL to turn them on. A Slack incoming webhook works as it is; anything else receives JSON with a <code className="font-mono text-fg">text</code> field and the numbers.
+              Start tollgate with a webhook URL to turn them on. Slack and Discord incoming webhooks work as they are; anything else receives JSON with a <code className="font-mono text-fg">text</code> field and the numbers.
             </p>
             <pre className="mt-3 overflow-x-auto rounded-md border border-line bg-bg px-3 py-2 font-mono text-[13px]">TOLLGATE_ALERT_WEBHOOK=https://hooks.slack.com/services/… npm start</pre>
           </div>

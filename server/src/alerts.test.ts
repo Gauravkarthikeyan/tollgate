@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BudgetAlerts } from "./alerts.js";
+import { BudgetAlerts, alertBody } from "./alerts.js";
 import { Store, type Call } from "./store.js";
 
 // 15 Mar 2026, 12:00 UTC: mid-month, mid-day.
@@ -73,5 +73,29 @@ describe("budget alerts", () => {
     for (let i = 0; i < 3; i++) await alerts.afterCall(call(0.3));
     expect(posts[0]!.text).toContain("used 90%");
     expect(posts[0]!.text).toContain("$0.90 of $1.00");
+  });
+});
+
+describe("alert payloads", () => {
+  const discord = "https://discord.com/api/webhooks/123/abc";
+
+  it("sends Slack-style text to Slack and to any other URL", () => {
+    for (const url of ["https://hooks.slack.com/services/T/B/x", "https://example.com/hook"]) {
+      expect(JSON.parse(alertBody(url, "hi", { tollgate: { a: 1 } }))).toEqual({ text: "hi", tollgate: { a: 1 } });
+    }
+  });
+
+  it("sends Discord content, without mentions, to Discord webhooks", () => {
+    for (const url of [discord, "https://canary.discord.com/api/webhooks/1/x", "https://discordapp.com/api/webhooks/1/x"]) {
+      expect(JSON.parse(alertBody(url, "hi"))).toEqual({ content: "hi", allowed_mentions: { parse: [] } });
+    }
+    // Only real webhook URLs: a lookalike host or another Discord path gets the default.
+    expect(JSON.parse(alertBody("https://notdiscord.com/api/webhooks/1/x", "hi"))).toHaveProperty("text");
+    expect(JSON.parse(alertBody("https://discord.com/channels/1", "hi"))).toHaveProperty("text");
+  });
+
+  it("can't be made to ping a whole Slack channel through a tag", () => {
+    const body = JSON.parse(alertBody("https://hooks.slack.com/x", 'feature "<!channel> & co" is at 80%'));
+    expect(body.text).toBe('feature "&lt;!channel&gt; &amp; co" is at 80%');
   });
 });

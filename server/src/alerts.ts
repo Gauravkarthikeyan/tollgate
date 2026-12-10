@@ -5,7 +5,7 @@ export const THRESHOLDS = [80, 100] as const;
 
 export interface AlertOptions {
   store: Store;
-  /** Where alerts are POSTed. Slack incoming webhooks work as-is (they read `text`). */
+  /** Where alerts are POSTed: a Slack or Discord incoming webhook, or any URL that takes JSON. */
   url: string;
   fetchImpl?: typeof fetch;
   now?: () => number;
@@ -17,6 +17,29 @@ interface Watched {
   limit: number;
   period: Period;
   where: { keyId?: string; feature?: string; user?: string };
+}
+
+/**
+ * The request body for `url`. Discord webhooks need `content`; everything else
+ * gets Slack's `text`. Feature and user names come from request headers, so
+ * neither format may turn them into mentions: Discord's `allowed_mentions` is
+ * emptied, and Slack's control characters are escaped (`<!channel>` stays text).
+ */
+export function alertBody(url: string, text: string, extra: Record<string, unknown> = {}): string {
+  if (isDiscord(url)) {
+    return JSON.stringify({ content: text, allowed_mentions: { parse: [] }, ...extra });
+  }
+  const slackText = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return JSON.stringify({ text: slackText, ...extra });
+}
+
+function isDiscord(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return /(^|\.)discord(app)?\.com$/.test(u.hostname) && u.pathname.startsWith("/api/webhooks/");
+  } catch {
+    return false;
+  }
 }
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -86,7 +109,7 @@ export class BudgetAlerts {
       const res = await this.doFetch(this.opts.url, {
         method: "POST",
         headers: { "content-type": "application/json", "user-agent": "tollgate-alerts" },
-        body: JSON.stringify({ text: "tollgate: test alert. Budget alerts will arrive here at 80% and 100% of each budget." }),
+        body: alertBody(this.opts.url, "tollgate: test alert. Budget alerts will arrive here at 80% and 100% of each budget."),
         signal: AbortSignal.timeout(5_000),
       });
       return { ok: res.ok, error: res.ok ? null : `HTTP ${res.status}` };
@@ -100,8 +123,7 @@ export class BudgetAlerts {
       const res = await this.doFetch(this.opts.url, {
         method: "POST",
         headers: { "content-type": "application/json", "user-agent": "tollgate-alerts" },
-        body: JSON.stringify({
-          text: `tollgate: ${alert.message}`,
+        body: alertBody(this.opts.url, `tollgate: ${alert.message}`, {
           tollgate: { id: alert.id, budget: alert.budget, threshold: alert.threshold, ...figures, periodStart: new Date(alert.periodStart).toISOString() },
         }),
         signal: AbortSignal.timeout(5_000),

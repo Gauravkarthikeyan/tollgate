@@ -30,8 +30,8 @@ are. One Node process, one SQLite file, self-hosted.
 - **Budgets with teeth.** Give a key, a feature or a customer a daily or
   monthly cap. Once it's used up, new calls get a `429` in the provider's own
   error format, and the provider is never called.
-- **Alerts before the wall.** Point `TOLLGATE_ALERT_WEBHOOK` at a Slack
-  incoming webhook (or anything that takes JSON) and every budget posts once
+- **Alerts before the wall.** Point `TOLLGATE_ALERT_WEBHOOK` at a Slack or
+  Discord incoming webhook (or anything that takes JSON) and every budget posts once
   at 80% and once when it's spent, per period. No flood on a busy day, and
   no repeat after a restart.
 - **tollgate keys** (`tg_…`) stand in for your real provider keys. Your app
@@ -147,7 +147,7 @@ serves the dashboard and can store a key.
 | `TOLLGATE_PRICES` | unset | Path to a JSON file that overrides or adds model prices (same shape as `server/src/prices.ts`) |
 | `TOLLGATE_OPENAI_BASE` / `TOLLGATE_ANTHROPIC_BASE` | the public APIs | Send traffic somewhere else, for example a regional endpoint |
 | `TOLLGATE_INJECT_STREAM_USAGE` | `true` | Ask OpenAI for usage on streamed chat completions |
-| `TOLLGATE_ALERT_WEBHOOK` | unset | POST budget alerts here at 80% and 100%. The body is `{"text": "tollgate: …", "tollgate": {budget, threshold, spent, limit, period, periodStart}}`, which a Slack incoming webhook posts as-is |
+| `TOLLGATE_ALERT_WEBHOOK` | unset | POST budget alerts here at 80% and 100%. The body is `{"text": "tollgate: …", "tollgate": {budget, threshold, spent, limit, period, periodStart}}`, which a Slack incoming webhook posts as-is. Discord webhook URLs get `{"content": …}` instead. Mentions are disabled in both, since feature and user names come from request headers |
 
 ## Response headers
 
