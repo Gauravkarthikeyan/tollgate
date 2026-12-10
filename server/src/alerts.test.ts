@@ -5,22 +5,32 @@ import { Store, type Call } from "./store.js";
 // 15 Mar 2026, 12:00 UTC: mid-month, mid-day.
 const NOW = Date.UTC(2026, 2, 15, 12);
 
-function setup(fail = false) {
+function setup(failures = 0) {
   const store = new Store(":memory:");
   const posts: { text: string; tollgate: { threshold: number; budget: string } }[] = [];
+  let attempts = 0;
   const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
-    if (fail) throw new Error("connect ECONNREFUSED");
+    if (++attempts <= failures) throw new Error("connect ECONNREFUSED");
     posts.push(JSON.parse(String(init!.body)));
     return new Response("ok");
   }) as typeof fetch;
-  const alerts = new BudgetAlerts({ store, url: "https://hooks.example/alerts", fetchImpl, now: () => NOW });
+  // Retries queue here instead of waiting; `runRetries()` fires the next one.
+  const pending: { run: () => void; ms: number }[] = [];
+  const schedule = (run: () => void, ms: number) => void pending.push({ run, ms });
+  const runRetry = async () => {
+    const next = pending.shift();
+    next?.run();
+    await new Promise((r) => setTimeout(r, 0));
+    return next?.ms;
+  };
+  const alerts = new BudgetAlerts({ store, url: "https://hooks.example/alerts", fetchImpl, now: () => NOW, schedule });
   const call = (cost: number, o: Partial<Call> = {}) =>
     store.addCall({
       at: NOW, provider: "openai", endpoint: "/v1/chat/completions", model: "gpt-x", feature: "summaries", user: null,
       status: 200, latencyMs: 10, stream: false, usage: { input: 1, output: 1, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 },
       cost, error: null, keyId: null, cacheHit: false, saved: 0, ...o,
     });
-  return { store, posts, alerts, call };
+  return { store, posts, alerts, call, pending, runRetry };
 }
 
 describe("budget alerts", () => {
@@ -58,13 +68,35 @@ describe("budget alerts", () => {
     expect(posts).toEqual([]);
   });
 
-  it("records a failed delivery instead of throwing, and doesn't retry it on every call", async () => {
-    const { store, alerts, call } = setup(true);
+  it("records a failed delivery instead of throwing, and doesn't resend it on every call", async () => {
+    const { store, alerts, call } = setup(1);
     store.setBudget({ scope: "feature", value: "summaries", amountUsd: 1, period: "month" });
     const [a] = await alerts.afterCall(call(0.9));
     expect(a).toMatchObject({ threshold: 80, delivered: false, error: "connect ECONNREFUSED" });
     expect(await alerts.afterCall(call(0.01))).toEqual([]);
     expect(store.listAlerts()[0]).toMatchObject({ delivered: false, error: "connect ECONNREFUSED" });
+  });
+
+  it("retries a failed delivery in the background until it gets through", async () => {
+    const { store, posts, alerts, call, runRetry } = setup(2);
+    store.setBudget({ scope: "feature", value: "summaries", amountUsd: 1, period: "month" });
+    await alerts.afterCall(call(0.9));
+    expect(await runRetry()).toBe(30_000);
+    expect(store.listAlerts()[0]).toMatchObject({ delivered: false, error: "connect ECONNREFUSED (after 2 attempts)" });
+    expect(await runRetry()).toBe(120_000);
+    expect(store.listAlerts()[0]).toMatchObject({ delivered: true, error: null });
+    expect(posts).toHaveLength(1);
+    expect(await runRetry()).toBeUndefined(); // nothing left queued
+  });
+
+  it("gives up after the last retry and says how many attempts it made", async () => {
+    const { store, alerts, call, pending, runRetry } = setup(99);
+    store.setBudget({ scope: "feature", value: "summaries", amountUsd: 1, period: "month" });
+    await alerts.afterCall(call(0.9));
+    const delays = [];
+    while (pending.length) delays.push(await runRetry());
+    expect(delays).toEqual([30_000, 120_000, 600_000]);
+    expect(store.listAlerts()[0]).toMatchObject({ delivered: false, error: "connect ECONNREFUSED (after 4 attempts)" });
   });
 
   it("doesn't let float drift turn 90% into 89%", async () => {

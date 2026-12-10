@@ -9,7 +9,12 @@ export interface AlertOptions {
   url: string;
   fetchImpl?: typeof fetch;
   now?: () => number;
+  /** Runs a retry later. Defaults to an unref'd `setTimeout`; tests pass their own. */
+  schedule?: (run: () => void, ms: number) => void;
 }
+
+/** Waits before each retry of a failed delivery: 30 s, 2 min, 10 min. */
+export const RETRY_DELAYS_MS = [30_000, 120_000, 600_000] as const;
 
 interface Watched {
   ref: string;
@@ -58,10 +63,12 @@ function periodEnd(period: Period, start: number): Date {
 export class BudgetAlerts {
   private readonly now: () => number;
   private readonly doFetch: typeof fetch;
+  private readonly schedule: (run: () => void, ms: number) => void;
 
   constructor(private readonly opts: AlertOptions) {
     this.now = opts.now ?? Date.now;
     this.doFetch = opts.fetchImpl ?? fetch;
+    this.schedule = opts.schedule ?? ((run, ms) => setTimeout(run, ms).unref());
   }
 
   /** Budgets this call counts against. */
@@ -118,7 +125,13 @@ export class BudgetAlerts {
     }
   }
 
-  private async deliver(alert: Alert, figures: { spent: number; limit: number; period: Period }): Promise<Alert> {
+  /**
+   * Sends one alert. A failure is recorded and retried in the background after
+   * each of RETRY_DELAYS_MS; the last error says how many attempts were made.
+   * Retries live in this process only, so a restart drops the ones pending.
+   */
+  private async deliver(alert: Alert, figures: { spent: number; limit: number; period: Period }, attempt = 1): Promise<Alert> {
+    let error: string | null;
     try {
       const res = await this.doFetch(this.opts.url, {
         method: "POST",
@@ -128,13 +141,16 @@ export class BudgetAlerts {
         }),
         signal: AbortSignal.timeout(5_000),
       });
-      const error = res.ok ? null : `HTTP ${res.status}`;
-      this.opts.store.markAlert(alert.id, res.ok, error);
-      return { ...alert, delivered: res.ok, error };
+      error = res.ok ? null : `HTTP ${res.status}`;
     } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      this.opts.store.markAlert(alert.id, false, error);
-      return { ...alert, error };
+      error = err instanceof Error ? err.message : String(err);
     }
+    if (error && attempt > 1) error += ` (after ${attempt} attempts)`;
+    this.opts.store.markAlert(alert.id, error === null, error);
+    const delay = RETRY_DELAYS_MS[attempt - 1];
+    if (error && delay !== undefined) {
+      this.schedule(() => void this.deliver(alert, figures, attempt + 1).catch(() => {}), delay);
+    }
+    return { ...alert, delivered: error === null, error };
   }
 }

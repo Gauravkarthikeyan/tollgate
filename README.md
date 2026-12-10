@@ -196,7 +196,7 @@ The dashboard runs on a small JSON API under `/api` (send
 
 ```sh
 npm run dev        # gateway on :8788 with reload, dashboard on Vite's dev server
-npm test           # 56 tests: pricing, usage parsing (streams included), the proxy, keys, budgets, alerts, cache, admin API
+npm test           # 61 tests: pricing, usage parsing (streams included), the proxy, keys, budgets, alerts, cache, admin API
 npm run typecheck
 ```
 
@@ -215,9 +215,10 @@ Things to know before you rely on it:
 - **Budgets stop the next call, not the current one.** A call's cost is only
   known when it finishes, so the call that crosses the line completes; the
   ones after it are refused.
-- **Alerts aren't retried.** If the webhook is down when a budget crosses a
-  line, the dashboard shows the failed alert, but it isn't sent again that
-  period. I chose that over a retry queue to keep it one process; it may change.
+- **Alert retries live in memory.** A failed alert is retried after 30 s,
+  2 min and 10 min, and the dashboard shows how many attempts it took. A
+  restart in that window drops the retries still pending; I chose that over a
+  persistent queue to keep it one process.
 - **The cache matches exact request bodies.** It's for deterministic,
   repeated requests, not conversations.
 - **One process, one SQLite file.** Comfortable for a product's traffic, but
